@@ -1,52 +1,115 @@
-# key-rotation-drill · Agent 沙箱密钥轮换演练包
-
-沙箱被入侵、.env 进了公开仓库、Agent 把凭据读进输出——真泄露时最贵的不是密钥本身，是团队慌乱中漏掉的动作：忘了查账单、忘了清 git 历史、旧 key 没吊销就先开会。本包用**假密钥**做桌面演练，练完自动评分。
-
-## 用法
-
-```bash
-python3 rotation_drill.py generate --out drill.json     # 生成 4 个演练场景（假密钥）
-python3 rotation_drill.py grade sample/answers.json      # 按答卷评分出成绩单
-python3 rotation_drill.py scan 某目录                      # 演练后查假密钥残留引用
-```
-
-零依赖。所有密钥带 `FAKE-DRILL-KEY-` 前缀，绝不接触真实密钥。
-
-## 4 个场景
-
-沙箱日志泄露 / .env 被提交进仓库 / Agent 越权读密钥 / 第三方服务商泄露。每场景 5 个必做动作，评分 = 动作完成度 70 分 + 吊销速度 30 分（≤15 分钟满分）。
-
-## 样例成绩单
-
-sample 答卷得分 72/100：两个场景满分，.env 场景漏了清历史与开密钥扫描，服务商泄露场景吊销拖了 300 分钟。见 `sample_output/成绩单样例.md`。
-
-## 诚实边界
-
-桌面演练不等于真实事件响应能力；评分权重是经验值。真实泄露：先吊销、后排查。
-
----
-
 # key-rotation-drill · Key-Rotation Tabletop Drill for Agent Sandboxes
 
-Sandbox breached, `.env` committed to a public repo, an agent reading credentials into its output — in a real leak, the expensive part is not the key itself but the steps a panicking team skips: forgetting to check billing, forgetting to purge git history, holding a meeting before revoking the old key. This kit runs tabletop drills with **fake keys** and scores them automatically.
+English | [简体中文](README.zh-CN.md)
 
-## Usage
+**In a real key leak, the expensive part is not the key itself but the steps a panicking team skips. This kit rehearses 4 leak scenarios with fake keys and scores the drill automatically — for teams running agent sandboxes who worry about `.env` files or credentials ending up in logs.**
 
-```bash
-python3 rotation_drill.py generate --out drill.json     # generate 4 drill scenarios (fake keys)
-python3 rotation_drill.py grade sample/answers.json      # grade an answer sheet
-python3 rotation_drill.py scan path/to/dir               # scan for leftover fake-key references after the drill
+![Python 3](https://img.shields.io/badge/Python-3-blue) ![Zero dependencies](https://img.shields.io/badge/dependencies-0-green) ![Fake keys only](https://img.shields.io/badge/keys-FAKE--only-orange) ![Tests](https://img.shields.io/badge/tests-4%20passed-brightgreen)
+
+![Overview](docs/overview.png)
+
+## What it does
+
+Sandbox breached, `.env` committed to a public repo, an agent reading credentials into its output — the usual failures are forgetting to check billing, forgetting to purge git history, or holding a meeting before revoking the old key. An unrehearsed response will skip steps:
+
+- **Generates a drill pack**: 4 leak scenarios, each with a fake key carrying the `FAKE-DRILL-KEY-` prefix and 5 required actions. Real keys are never touched.
+- **Tabletop drill**: the team walks through each scenario and records completed actions plus minutes-to-revoke in an answer-sheet JSON.
+- **Automatic scoring**: each scenario is worth 100 = action completeness (70 pts) + revocation speed (30 pts, full marks at ≤15 minutes), producing a report card that names every missing action.
+- **Residual scan**: after the drill, scan a directory to confirm no fake key was left behind in repos, logs, or docs (non-zero exit if found).
+
+> **Scenario**: Friday afternoon, the team spends half an hour rehearsing "`.env` committed to a public repo": one person revokes the old key and issues a new one, another purges git history, a third enables secret-scanning alerts — aiming to revoke within 15 minutes. Afterwards the answer sheet goes to `grade`; if history purging was skipped, the report card calls it out by name, so it won't be skipped in a real leak.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["generate<br/>4 scenarios + fake keys"] --> B["Tabletop drill<br/>5 required actions each"]
+    B --> C["Answer sheet JSON<br/>actions done + revoke time"]
+    C --> D["grade<br/>completeness 70 + speed 30"]
+    D --> E["Report card<br/>total + missing actions"]
+    B --> F["scan<br/>leftover fake-key check"]
 ```
 
-Zero dependencies. Every key carries the `FAKE-DRILL-KEY-` prefix; real keys are never touched.
+## Real sample output
 
-## The 4 scenarios
+Grading the bundled sample answer sheet `sample/answers.json` produces `sample_output/成绩单样例.md` (report text is in Chinese); the scores:
 
-Sandbox log leak / `.env` committed to a repo / agent reading keys beyond its authority / third-party provider breach. Each scenario has 5 required actions; score = action completeness (70 pts) + revocation speed (30 pts, full marks at ≤15 minutes).
+```markdown
+# 密钥轮换演练成绩单：72 / 100
 
-## Sample report card
+## 沙箱日志泄露 — 100 分        (sandbox log leak, revoked in 10 min, nothing missing)
+## .env 被提交进仓库 — 62 分      (.env committed, 45 min, missed: purge git history, enable secret scanning)
+## Agent 越权读密钥 — 100 分      (agent overreach, 12 min, nothing missing)
+## 第三方服务商泄露 — 28 分        (vendor breach, 300 min, missed: issue new key, rotate webhooks, notify team)
+```
 
-The sample answer sheet scores 72/100: two scenarios perfect; the `.env` scenario missed history purging and enabling secret scanning; the provider-breach scenario took 300 minutes to revoke. See `sample_output/成绩单样例.md`.
+Two scenarios perfect; the `.env` scenario missed history purging and secret scanning, and the vendor-breach revocation took 300 minutes — total 72/100.
+
+## Quick start
+
+Zero dependencies, Python 3. Clone and run:
+
+```bash
+# 1. Generate the drill pack (4 scenarios + fake keys; --seed for a fresh set)
+python3 rotation_drill.py generate --out drill.json
+
+# 2. Grade an answer sheet after the drill (try the bundled sample first)
+python3 rotation_drill.py grade sample/answers.json
+
+# 3. Scan a directory for leftover fake-key references (exit 0 when clean)
+python3 rotation_drill.py scan path/to/dir
+```
+
+Answer-sheet format (per scenario: completed action ids + minutes to revoke):
+
+```json
+{"env-committed": {"actions_done": ["revoke_old_key", "issue_new_key", "scan_repos"],
+                   "minutes_to_revoke": 45}}
+```
+
+## The 4 scenarios and scoring
+
+| Scenario | Story | 5 required actions |
+|---|---|---|
+| Sandbox log leak `sandbox-leak` | Agent sandbox debug logs pasted into a public issue, containing an API key | Revoke old key, issue new key + update deployment, scan repos/logs for leftovers, check billing for abuse, notify team |
+| `.env` committed `env-committed` | A teammate pushed `.env` to a public repo; noticed 10 minutes later | Revoke, issue new key, purge git history, scan for leftovers, enable secret-scanning alerts |
+| Agent overreach `agent-overreach` | The agent read a credential file it should not have and wrote it into its output | Revoke, issue new key, tighten sandbox file permissions, audit agent output history, notify team |
+| Vendor breach `vendor-breach` | Your model gateway reports its database was breached; your key may have leaked | Revoke, issue new key, check billing, rotate webhook secrets, notify team |
+
+| Scoring | Rule |
+|---|---|
+| Action completeness (70 pts) | 70 × completed required actions / 5 |
+| Revocation speed (30 pts) | ≤15 min: 30 / ≤60 min: 20 / ≤240 min: 10 / slower or missing: 0 |
+| Total | Mean of the 4 scenario scores, out of 100 |
+
+## Outputs
+
+| Command | Output | Notes |
+|---|---|---|
+| `generate [--seed N] [--out file]` | Drill-pack JSON: scenario stories, required actions (with Chinese labels), fake keys, and a "never enter real keys" warning | Prints to stdout without `--out` |
+| `grade answers.json` | Markdown report card: total, per-scenario score / revoke time / missing actions | Missing actions named one by one for the retro |
+| `scan dir [--seed N]` | JSON: `residual_hits` locations + `clean` boolean | Exit code 2 when leftovers are found; seed must match generation |
+
+## Project layout
+
+```
+key-rotation-drill/
+├── rotation_drill.py        # the drill kit (single file, zero dependencies)
+├── sample/answers.json      # sample answer sheet
+├── sample_output/
+│   ├── drill.json           # sample drill pack (default seed)
+│   └── 成绩单样例.md         # sample report card (72/100)
+├── docs/overview.png        # overview image above
+└── tests/test_drill.py      # 4 tests
+```
+
+## Tests
+
+4 tests cover FAKE-prefixed keys, a perfect answer sheet scoring 100, an empty one scoring 0, and residual scanning finding a planted fake key. All pass:
+
+```bash
+python3 -m pytest tests -q   # 4 passed
+```
 
 ## Honest limitations
 
